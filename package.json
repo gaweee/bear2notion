@@ -1,0 +1,28 @@
+{
+  "name": "bear2notion",
+  "version": "1.0.0",
+  "description": "Normalize Bear .textbundle notes to structured JSON (extensible; default type: recipe)",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+	"run": "node ./index.js",
+    "smoke": "node ./scripts/smoke.mjs",
+    "prepare": "node ./scripts/format.mjs",
+    "format": "node ./scripts/format.mjs",
+    "format:dry": "DRY_RUN=1 node ./scripts/format.mjs",
+    "export": "node ./scripts/export.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "dotenv": "^17.3.1",
+    "fast-glob": "^3.3.3",
+    "openai": "^6.25.0",
+    "p-limit": "^7.3.0",
+    "@notionhq/client": "^2.2.15",
+    "zod": "^4.3.6",
+    "zod-to-json-schema": "^3.23.0"
+  }
+}
