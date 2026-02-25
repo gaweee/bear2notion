@@ -41,6 +41,26 @@ Quick low-cost test (limit to 1 input)
 LIMIT=1 CONCURRENCY=1 MAX_ATTEMPTS=1 npm run run
 ```
 
+Interactive CLI (menu)
+```sh
+npm run cli
+```
+Controls:
+- Arrow keys (or j/k) to move
+- Enter to select
+- Shows live status for commands: PENDING/RUNNING/SUCCESS/FAILED with recent output lines
+
+Menu flow:
+- Select Actions:
+  - 1. Prepare
+    - 1.1 Select which folder from /inputs
+  - 2. Export
+    - 2.1 Select which file from /outputs
+    - 2.2 Database
+      - 2.2.1 Select which database via notionhq/client
+      - 2.2.1.1 How many entries to select (empty = max)
+    - 2.2 Page (dummy entry for now)
+
 2-step process (Prepare → Export)
 
 1) Prepare (post-process master JSON without AI)
@@ -53,7 +73,6 @@ npm run format:dry
 2) Export to Notion
 Environment:
 - NOTION_API_KEY: required
-- NOTION_DATABASE_ID: preferred (faster) OR NOTION_DATABASE_NAME (default: "Recipes")
 - UPSERT_MODE: 'skip' (default) or 'update_properties'
 - NOTION_HERO_IMAGE_URL: optional image URL for the top of each page
 - Optional property names (override defaults):

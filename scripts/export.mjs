@@ -1,3 +1,5 @@
+import dotenv from 'dotenv';
+dotenv.config({ override: true });
 import path from 'path';
 import { Client } from '@notionhq/client';
 import { loadMaster } from '../lib/storage.js';
@@ -5,9 +7,9 @@ import { RecipeArraySchema } from '../lib/schema.js';
 
 const TYPE = process.env.TYPE || 'recipe';
 const OUTPUT_FILE = process.env.OUTPUT_FILE || path.resolve('./outputs', `${TYPE}.master.json`);
+const EXPORT_LIMIT = Number(process.env.EXPORT_LIMIT || 0);
 const NOTION_API_KEY = (process.env.NOTION_API_KEY || '').trim();
 const NOTION_DATABASE_ID = (process.env.NOTION_DATABASE_ID || '').trim();
-const NOTION_DATABASE_NAME = (process.env.NOTION_DATABASE_NAME || 'Recipes').trim();
 const UPSERT_MODE = (process.env.UPSERT_MODE || 'skip').trim(); // 'skip' | 'update_properties'
 const HERO_IMAGE_URL = (process.env.NOTION_HERO_IMAGE_URL || '').trim();
 
@@ -79,26 +81,12 @@ function detectTitleProp(db) {
   throw new Error('No title property found in the Notion database.');
 }
 
-async function searchDatabaseByName(client, name) {
-  const res = await client.search({
-    query: name,
-    filter: { value: 'database', property: 'object' }
-  });
-  // Exact match preferred
-  const exact = res.results.find((r) => r.object === 'database' && r.title?.[0]?.plain_text === name);
-  if (exact) return exact;
-  return res.results.find((r) => r.object === 'database');
-}
-
 async function ensureDbAndProps(client) {
-  let db;
-  if (NOTION_DATABASE_ID) {
-    db = await client.databases.retrieve({ database_id: NOTION_DATABASE_ID });
-  } else {
-    const found = await searchDatabaseByName(client, NOTION_DATABASE_NAME);
-    if (!found) throw new Error(`Could not find Notion database named '${NOTION_DATABASE_NAME}'. Set NOTION_DATABASE_ID or NOTION_DATABASE_NAME.`);
-    db = await client.databases.retrieve({ database_id: found.id });
+  if (!NOTION_DATABASE_ID) {
+    throw new Error('Missing NOTION_DATABASE_ID. Select a database via CLI or set NOTION_DATABASE_ID.');
   }
+
+  let db = await client.databases.retrieve({ database_id: NOTION_DATABASE_ID });
   const dbId = db.id;
   const titleProp = detectTitleProp(db);
 
@@ -109,7 +97,7 @@ async function ensureDbAndProps(client) {
   if (!props[PROP_SOURCE_PATH]) updates[PROP_SOURCE_PATH] = { rich_text: {} };
   if (!props[PROP_COOKING_TIME]) updates[PROP_COOKING_TIME] = { number: {} };
   if (!props[PROP_CONFIDENCE]) updates[PROP_CONFIDENCE] = { number: {} };
-  if (!props[PROP_CUISINE]) updates[PROP_CUISINE] = { select: { options: [] } };
+  if (!props[PROP_CUISINE]) updates[PROP_CUISINE] = { multi_select: { options: [] } };
   if (!props[PROP_PROTEIN]) updates[PROP_PROTEIN] = { multi_select: { options: [] } };
   if (!props[PROP_TAGS]) updates[PROP_TAGS] = { multi_select: { options: [] } };
 
@@ -123,15 +111,54 @@ async function ensureDbAndProps(client) {
 }
 
 function mapProperties(recipe, db, titleProp) {
+  const dbProps = db.properties || {};
+
+  function mapByType(propName, value) {
+    const def = dbProps[propName];
+    const type = def?.type;
+    if (!def || !type) return undefined;
+
+    if (type === 'select') {
+      return { select: value ? { name: String(value) } : null };
+    }
+    if (type === 'multi_select') {
+      const arr = Array.isArray(value) ? value : (value ? [value] : []);
+      return { multi_select: arr.map((v) => ({ name: String(v) })) };
+    }
+    if (type === 'rich_text') {
+      if (value == null || value === '') return { rich_text: [] };
+      return { rich_text: [{ type: 'text', text: { content: String(value) } }] };
+    }
+    if (type === 'number') {
+      return { number: value == null ? null : Number(value) };
+    }
+    return undefined;
+  }
+
   const props = {};
   props[titleProp] = { title: [{ type: 'text', text: { content: recipe.title } }] };
-  props[PROP_SOURCE_ID] = { rich_text: [{ type: 'text', text: { content: recipe.source_id } }] };
-  props[PROP_SOURCE_PATH] = { rich_text: [{ type: 'text', text: { content: recipe.source_path } }] };
-  props[PROP_COOKING_TIME] = { number: recipe.cooking_time_minutes ?? null };
-  props[PROP_CONFIDENCE] = { number: recipe.confidence ?? null };
-  props[PROP_CUISINE] = { select: recipe.cuisine ? { name: recipe.cuisine } : null };
-  props[PROP_PROTEIN] = { multi_select: (recipe.protein || []).map((p) => ({ name: p })) };
-  props[PROP_TAGS] = { multi_select: (recipe.tags || []).map((t) => ({ name: t })) };
+
+  const sourceIdProp = mapByType(PROP_SOURCE_ID, recipe.source_id);
+  if (sourceIdProp) props[PROP_SOURCE_ID] = sourceIdProp;
+
+  const sourcePathProp = mapByType(PROP_SOURCE_PATH, recipe.source_path);
+  if (sourcePathProp) props[PROP_SOURCE_PATH] = sourcePathProp;
+
+  const cookingTimeProp = mapByType(PROP_COOKING_TIME, recipe.cooking_time_minutes ?? null);
+  if (cookingTimeProp) props[PROP_COOKING_TIME] = cookingTimeProp;
+
+  const confidenceProp = mapByType(PROP_CONFIDENCE, recipe.confidence ?? null);
+  if (confidenceProp) props[PROP_CONFIDENCE] = confidenceProp;
+
+  const cuisineProp = mapByType(PROP_CUISINE, recipe.cuisine || null);
+  if (cuisineProp) props[PROP_CUISINE] = cuisineProp;
+
+  const proteinProp = mapByType(PROP_PROTEIN, recipe.protein || []);
+  if (proteinProp) props[PROP_PROTEIN] = proteinProp;
+
+  const tagsProp = mapByType(PROP_TAGS, recipe.tags || []);
+  if (tagsProp) props[PROP_TAGS] = tagsProp;
+
   return props;
 }
 
@@ -165,16 +192,22 @@ async function main() {
   console.log(`Export: reading ${OUTPUT_FILE}`);
   const master = await loadMaster(OUTPUT_FILE);
   RecipeArraySchema.parse(master);
+  const rows = EXPORT_LIMIT > 0 ? master.slice(0, EXPORT_LIMIT) : master;
 
   const { db, dbId, titleProp } = await ensureDbAndProps(notion);
   console.log(`Exporting to Notion DB: ${db.title?.[0]?.plain_text || dbId}`);
+  if (EXPORT_LIMIT > 0) {
+    console.log(`Export limit active: first ${rows.length} entries`);
+  } else {
+    console.log(`Exporting all entries: ${rows.length}`);
+  }
 
   let created = 0;
   let updated = 0;
   let skipped = 0;
   let failed = 0;
 
-  for (const rec of master) {
+  for (const rec of rows) {
     try {
       const existing = await findPageBySourceId(notion, dbId, rec.source_id);
       const props = mapProperties(rec, db, titleProp);
