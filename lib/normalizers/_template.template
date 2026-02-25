@@ -1,0 +1,86 @@
+/**
+ * [TYPE_NAME] normalizer - Prompt engineering for [type_name] content type
+ * 
+ * This module defines how to construct AI prompts for [type_name] normalization.
+ * Copy this template when adding a new content type.
+ */
+
+import { 
+  TYPE,
+  [TypeName]Schema
+  // Import any enums you need for the prompt
+  // Example: CategoryEnum
+} from "../schemas/[type_name].js";
+
+/**
+ * Extract enum options for prompt generation (if applicable)
+ * Example:
+ * const CATEGORY_OPTIONS = CategoryEnum.options.join("|");
+ */
+
+/**
+ * Build the AI prompt for [type_name] normalization
+ * 
+ * Guidelines:
+ * - Be specific about the expected output structure
+ * - Reference the schema requirements
+ * - Provide examples if the format is complex
+ * - Include the sourcePath in context
+ * - Request only valid JSON output (no markdown, no commentary)
+ */
+export function build[TypeName]Prompt({ md, sourcePath }) {
+  return `
+You are a strict [type_name] normalization agent.
+
+Input is markdown from a Bear TextBundle note. Your job is to output ONE [type_name] JSON object that conforms exactly to the provided schema.
+
+Goals:
+- [Describe the normalization goals]
+- [List specific requirements]
+- [Explain how to handle edge cases]
+
+SOURCE_PATH: ${sourcePath}
+
+Return ONLY valid JSON. No markdown fences. No commentary.
+
+MARKDOWN:
+${md}
+`.trim();
+}
+
+/**
+ * Export complete normalizer configuration
+ */
+export const [type_name]Normalizer = {
+  type: TYPE,
+  zodSchema: [TypeName]Schema,
+  buildPrompt: build[TypeName]Prompt,
+  // Manual JSON Schema for OpenAI Responses API
+  // NOTE: zodToJsonSchema currently has issues, so we define this manually
+  // The schema must match the Zod schema structure exactly
+  jsonSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "source_id",
+      "source_path"
+      // Add your required fields here
+    ],
+    properties: {
+      source_id: { type: "string", minLength: 8 },
+      source_path: { type: "string", minLength: 1 }
+      // Add your field definitions here
+      // Example:
+      // title: { type: "string", minLength: 1 },
+      // category: { 
+      //   type: "string", 
+      //   enum: CategoryEnum.options  // Reference enum from schema
+      // },
+      // items: {
+      //   type: "array",
+      //   minItems: 1,
+      //   items: { ... }
+      // }
+    }
+  }
+};

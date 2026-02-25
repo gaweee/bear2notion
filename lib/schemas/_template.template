@@ -1,0 +1,42 @@
+/**
+ * [TYPE_NAME] domain schemas - Zod definitions for [type_name] normalization
+ * 
+ * This module defines the complete data structure for [type_name] content type.
+ * Copy this template when adding a new content type.
+ */
+
+import { z } from "zod";
+
+// Type identifier
+export const TYPE = "[type_name]";
+
+// Define your enums here
+// Example:
+// export const CategoryEnum = z.enum(["Category1", "Category2", "Category3"]);
+
+// Define sub-schemas for nested objects
+// Example:
+// export const SubEntitySchema = z.object({
+//   name: z.string().min(1),
+//   value: z.string().nullable()
+// });
+
+// Main domain schema - this is what the AI will output
+export const [TypeName]Schema = z.object({
+  source_id: z.string().min(8),               // stable hash (required)
+  source_path: z.string().min(1),             // relative path (required)
+  // Add your domain-specific fields here
+  // Example:
+  // title: z.string().min(1),
+  // category: CategoryEnum,
+  // items: z.array(SubEntitySchema).min(1),
+  // confidence: z.number().min(0).max(1)
+});
+
+// Array schema for batch processing
+export const [TypeName]ArraySchema = z.array([TypeName]Schema);
+
+/**
+ * TypeScript type inference (for reference/documentation):
+ * @typedef {z.infer<typeof [TypeName]Schema>} [TypeName]
+ */

@@ -61,58 +61,83 @@ async function main() {
   }
 
   const master = await loadMaster(OUTPUT_FILE);
+  const existingBySourceId = new Map(master.map((row) => [row.source_id, row]));
+
+  console.log(`\nProcessing ${bundles.length} textbundles...\n`);
 
   // Limit concurrency to avoid rate limits
   const limit = pLimit(CONCURRENCY);
+  
+  let completed = 0;
+  let skipped = 0;
+  let succeeded = 0;
+  let failed = 0;
 
   const results = await Promise.allSettled(
-    bundles.map((b) =>
+    bundles.map((b, index) =>
       limit(async () => {
         const { md } = await readTextMd(b.abs);
 
         const sourcePath = normalizeRelPath(b.rel);
         const sourceId = sha256Short(sourcePath + "::" + md);
 
-        if (SKIP_EXISTING && master.some((r) => r.source_id === sourceId)) {
-          return master.find((r) => r.source_id === sourceId);
+        if (SKIP_EXISTING && existingBySourceId.has(sourceId)) {
+          completed++;
+          skipped++;
+          console.log(`[${completed}/${bundles.length}] ⏭️  Skipped: ${sourcePath}`);
+          return existingBySourceId.get(sourceId);
         }
 
-        const obj = await normalizeWithRetry(
-          { apiKey: OPENAI_API_KEY, md, sourcePath, sourceId },
-          {
-            zodSchema: normalizer.zodSchema,
-            buildPrompt: normalizer.buildPrompt,
-            jsonSchemaName: `${TYPE}`,
-            jsonSchemaOverride: normalizer.jsonSchema,
-            maxAttempts: MAX_ATTEMPTS
-          }
-        );
+        try {
+          const obj = await normalizeWithRetry(
+            { apiKey: OPENAI_API_KEY, md, sourcePath, sourceId },
+            {
+              zodSchema: normalizer.zodSchema,
+              buildPrompt: normalizer.buildPrompt,
+              jsonSchemaName: `${TYPE}`,
+              jsonSchemaOverride: normalizer.jsonSchema,
+              maxAttempts: MAX_ATTEMPTS
+            }
+          );
 
-        return obj;
+          completed++;
+          succeeded++;
+          console.log(`[${completed}/${bundles.length}] ✅ Success: ${sourcePath}`);
+          return obj;
+        } catch (error) {
+          completed++;
+          failed++;
+          console.error(`[${completed}/${bundles.length}] ❌ Failed: ${sourcePath}`);
+          throw error;
+        }
       })
     )
   );
 
-  let ok = 0;
-  let failed = 0;
+  console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+  console.log(`📊 Processing Summary:`);
+  console.log(`   Total: ${bundles.length} textbundles`);
+  console.log(`   ✅ Succeeded: ${succeeded}`);
+  if (skipped > 0) console.log(`   ⏭️  Skipped: ${skipped}`);
+  console.log(`   ❌ Failed: ${failed}`);
+  console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`);
 
+  // Collect all successful results
   for (const r of results) {
     if (r.status === "fulfilled") {
       upsertBySourceId(master, r.value);
-      ok += 1;
-    } else {
-      failed += 1;
-      console.error("FAILED:", r.reason?.message || r.reason);
+      existingBySourceId.set(r.value.source_id, r.value);
     }
   }
 
   // Final validation of entire master file
+  console.log(`Validating master file schema...`);
   RecipeArraySchema.parse(master);
 
+  console.log(`Saving to: ${OUTPUT_FILE}`);
   await saveMaster(OUTPUT_FILE, master);
 
-  console.log(`Done. Success: ${ok}, Failed: ${failed}`);
-  console.log(`Master contains: ${master.length} recipes`);
+  console.log(`\n✨ Done! Master file contains ${master.length} ${TYPE} entries.\n`);
 }
 
 main().catch((e) => {

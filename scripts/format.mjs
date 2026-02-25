@@ -92,23 +92,34 @@ function applyFormatting(master) {
 }
 
 async function main() {
-  console.log(`Formatting master file: ${OUTPUT_FILE}`);
+  console.log(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+  console.log(`📝 Formatting Master File`);
+  console.log(`   File: ${OUTPUT_FILE}`);
+  console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`);
+
+  console.log(`Loading master file...`);
   const master = await loadMaster(OUTPUT_FILE);
+  
+  console.log(`Loaded ${master.length} entries.`);
+  
   // Validate before
+  console.log(`Validating schema before formatting...`);
   RecipeArraySchema.parse(master);
 
+  console.log(`Applying sentence case formatting...\n`);
   const { changed } = applyFormatting(master);
 
   // Validate after
+  console.log(`Validating schema after formatting...`);
   RecipeArraySchema.parse(master);
 
   if (changed === 0) {
-    console.log('No changes needed.');
+    console.log('\n✨ No changes needed. File is already properly formatted.\n');
     return;
   }
 
   if (DRY_RUN) {
-    console.log(`DRY_RUN=1 -> would change ${changed} fields. No file written.`);
+    console.log(`\n🔍 DRY_RUN mode: Would change ${changed} fields. No file written.\n`);
     return;
   }
 
@@ -118,13 +129,15 @@ async function main() {
     const backup = `${OUTPUT_FILE}.bak.${ts}`;
     const txt = await fs.readFile(OUTPUT_FILE, 'utf8');
     await fs.writeFile(backup, txt, 'utf8');
-    console.log(`Backup written: ${backup}`);
+    console.log(`Backup created: ${backup}`);
   } catch (e) {
     // If file didn't exist yet, ignore
   }
 
+  console.log(`Saving formatted data...`);
   await saveMaster(OUTPUT_FILE, master);
-  console.log(`Done. Updated ${changed} fields and saved to master.`);
+  
+  console.log(`\n✨ Done! Updated ${changed} fields and saved to master.\n`);
 }
 
 main().catch((e) => {
